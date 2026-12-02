@@ -26,7 +26,7 @@ def main():
     json_path = Path(config_properties.get('json_path').data)
     schema_path = Path(config_properties.get('schema_path').data)
     try:
-        df_csv = load_client_and_activity_records(csv_path)
+        df_csv, bad_rows = load_client_and_activity_records(csv_path)
     except Exception as e:
         print(f"Error loading file, invalid or does not exist: {e.__traceback__}")
         return
@@ -40,11 +40,6 @@ def main():
     except Exception as e:
         print(f"Error loading schema file, invalid or does not exist: {e.__traceback__}")
         return
-
-# ------------- TO DO add helper function to print info ----------
-
-# ------------- unpack the csv and the bad rows for the check_against_schema function ---------
-    df_csv, bad_rows = load_client_and_activity_records(csv_path)
 
 # -------------- validate the data against the schema (has error printing in validate.py ------------------------
     if not check_against_schema(df_csv, schema):
