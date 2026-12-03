@@ -1,56 +1,65 @@
-from load import load_client_and_activity_records, load_schema_dict
 from pathlib import Path
-from load import merge_df
-from profile import REFERENCE_PATH, write_summary_stats
+
 from jproperties import Properties
-from validate import check_against_schema
-import pandas as pd
 
-# function outline:load, validate, profile, report
-# --------loads the client records CSV and the account activity JSON, combines them ---------
+from load import load_client_and_activity_records, load_schema_dict, merge_df
+from profile import profile
+from report import report
+from validate import validate
 
-# -------------- load the csv and json paths from config.properties ----------------------
 config_properties = Properties()
-with open('config.properties', 'rb') as config_file:
+with open("config.properties", "rb") as config_file:
     config_properties.load(config_file)
 
+
+def _load(label: str, path: Path):
+    """Load one input, or print a clear message and stop."""
+    try:
+        return load_client_and_activity_records(path)
+    except (FileNotFoundError, ValueError, OSError) as error:
+        print(f"Cannot load {label}: {error}")
+        return None
+
+
 def main():
-    """ load data from the csv and json files (meridian_client_records.csv and meridian_account_activity.json)
-    Args: None
-    Returns: df_csv: pandas dataframe, 
-    df_json: pandas dataframe, 
-    schema: dictionary
+    """Load the CSV and JSON, merge them, profile, validate, and write the report.
+
+    Paths come from config.properties. Unreadable CSV rows are counted in the report.
     """
-# -------------- load the data from the csv and json files (from config.properties)--------------
-    csv_path = Path(config_properties.get('csv_path').data)
-    json_path = Path(config_properties.get('json_path').data)
-    schema_path = Path(config_properties.get('schema_path').data)
-    try:
-        df_csv, bad_rows = load_client_and_activity_records(csv_path)
-    except Exception as e:
-        print(f"Error loading file, invalid or does not exist: {e.__traceback__}")
+    csv_path = Path(config_properties.get("csv_path").data)
+    json_path = Path(config_properties.get("json_path").data)
+    schema_path = Path(config_properties.get("schema_path").data)
+
+    loaded = _load("client records", csv_path)
+    if loaded is None:
         return
-    try:
-        df_json = load_client_and_activity_records(json_path)
-    except Exception as e:
-        print(f"Error loading file, invalid or does not exist: {e.__traceback__}")
-        return
-    try:
-        schema = load_schema_dict(schema_path)  
-    except Exception as e:
-        print(f"Error loading schema file, invalid or does not exist: {e.__traceback__}")
+    clients, bad_rows = loaded
+
+    activity = _load("account activity", json_path)
+    if activity is None:
         return
 
-# -------------- validate the data against the schema (has error printing in validate.py ------------------------
-    if not check_against_schema(df_csv, schema):
+    try:
+        schema = load_schema_dict(schema_path)
+    except (FileNotFoundError, ValueError, OSError) as error:
+        print(f"Cannot load schema: {error}")
         return
 
-# ------------- add a merge on id ----------------------------
-    df = merge_df(df_csv, df_json)
-# -------------- generate the summary statstistics file and print output file path --------------
-    #summary_stats_path = write_summary_stats(df, REFERENCE_PATH)
-    #print(f' Report path = {summary_stats_path}')
+    merged = merge_df(clients, activity)
+    profiled = profile(clients, activity, merged, schema)
+    findings = profiled["findings"] + validate(merged, schema)
+    if bad_rows:
+        findings.append({
+            "dimension": "validity",
+            "title": "Client rows that could not be loaded",
+            "count": len(bad_rows),
+            "example": ",".join(str(field) for field in bad_rows[0]) if isinstance(bad_rows[0], list) else str(bad_rows[0]),
+            "impact": "These rows never entered the merge, so the client count is short.",
+        })
 
-        
+    written = report(profiled, findings, bad_rows)
+    print(f"Report path = {written}")
+
+
 if __name__ == "__main__":
     main()
