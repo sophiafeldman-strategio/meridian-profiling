@@ -1,8 +1,11 @@
+"""Run the profiling pipeline."""
+
 from pathlib import Path
 
 from jproperties import Properties
 
-from load import load_client_and_activity_records, load_schema_dict, merge_df
+from load import load_client_and_activity_records, load_schema, merge_df
+from models import Finding, LoadedTable
 from profile import profile
 from report import report
 from validate import validate
@@ -12,8 +15,8 @@ with open("config.properties", "rb") as config_file:
     config_properties.load(config_file)
 
 
-def _load(label: str, path: Path):
-    """Load one input, or print a clear message and stop."""
+def _load(label: str, path: Path) -> LoadedTable | None:
+    """Load one input, or print a clear message and return None when the file cannot be read."""
     try:
         return load_client_and_activity_records(path)
     except (FileNotFoundError, ValueError, OSError) as error:
@@ -21,10 +24,13 @@ def _load(label: str, path: Path):
         return None
 
 
-def main():
+def main() -> None:
     """Load the CSV and JSON, merge them, profile, validate, and write the report.
 
     Paths come from config.properties. Unreadable CSV rows are counted in the report.
+
+    Returns:
+        None
     """
     csv_path = Path(config_properties.get("csv_path").data)
     json_path = Path(config_properties.get("json_path").data)
@@ -33,29 +39,32 @@ def main():
     loaded = _load("client records", csv_path)
     if loaded is None:
         return
-    clients, bad_rows = loaded
+    clients = loaded.frame
+    bad_rows = loaded.bad_rows
 
-    activity = _load("account activity", json_path)
-    if activity is None:
+    activity_loaded = _load("account activity", json_path)
+    if activity_loaded is None:
         return
+    activity = activity_loaded.frame
 
     try:
-        schema = load_schema_dict(schema_path)
+        schema = load_schema(schema_path)
     except (FileNotFoundError, ValueError, OSError) as error:
         print(f"Cannot load schema: {error}")
         return
 
     merged = merge_df(clients, activity)
     profiled = profile(clients, activity, merged, schema)
-    findings = profiled["findings"] + validate(merged, schema)
+    findings: list[Finding] = profiled.findings + validate(merged, schema)
     if bad_rows:
-        findings.append({
-            "dimension": "validity",
-            "title": "Client rows that could not be loaded",
-            "count": len(bad_rows),
-            "example": ",".join(str(field) for field in bad_rows[0]) if isinstance(bad_rows[0], list) else str(bad_rows[0]),
-            "impact": "These rows never entered the merge, so the client count is short.",
-        })
+        first_row = bad_rows[0]
+        findings.append(Finding(
+            dimension="validity",
+            title="Client rows that could not be loaded",
+            count=len(bad_rows),
+            example=",".join(first_row),
+            impact="These rows never entered the merge, so the client count is short.",
+        ))
 
     written = report(profiled, findings, bad_rows)
     print(f"Report path = {written}")
