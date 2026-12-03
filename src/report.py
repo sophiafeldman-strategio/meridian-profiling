@@ -44,7 +44,7 @@ def report(profiled: dict, findings: list, bad_rows: list, output_path: Path = P
     The summary has rows read, unreadable rows, the share of each gap, and the match rate.
     Unreadable rows are identified by client id.
     Each dimension has one table: a row per finding with a count, its share, an example, and its impact.
-    The last section is the three findings with the largest counts.
+    The last section is the three findings with the largest counts, plus conflicting client ids.
 
     Args:
         profiled: Summary, null table, and ranges from profile.
@@ -123,7 +123,13 @@ def report(profiled: dict, findings: list, bad_rows: list, output_path: Path = P
 
     lines.append("")
     largest = sorted(findings, key=lambda finding: finding["count"], reverse=True)[:3]
-    lines.extend(["## Top 3 recommendations", ""])
+    conflict = next(
+        (finding for finding in findings if finding["title"] == "BR-06 same client id on different client rows"),
+        None,
+    )
+    if conflict is not None and conflict not in largest:
+        largest.append(conflict)
+    lines.extend(["## Recommendations", ""])
     if not largest:
         lines.append("No findings to act on.")
     for index, finding in enumerate(largest, start=1):
