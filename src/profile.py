@@ -276,6 +276,7 @@ def _find_values_outside_allowed_lists(
 
     if "products_held" in merged.columns:
         def has_unknown_product(value):
+            """True if a products_held list names a product outside PRODUCTS."""
             return isinstance(value, list) and any(product not in PRODUCTS for product in value)
 
         unknown_product = is_activity_row & merged["products_held"].map(has_unknown_product)
@@ -291,6 +292,7 @@ def _find_values_outside_allowed_lists(
 def _mark_exact_and_conflicting_duplicates(df: DataFrame, columns: list[str]) -> tuple[pd.Series, pd.Series]:
     """Rows whose client id repeats: exact copies, then conflicting rows."""
     def cell_to_key_text(value):
+        """Text for one cell, so whole rows can be compared. None becomes an empty string."""
         return "" if value is None else str(value)
 
     row_as_text = df[columns].map(cell_to_key_text).apply(" | ".join, axis=1)
