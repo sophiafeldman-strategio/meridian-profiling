@@ -19,6 +19,15 @@ Problem rows are flagged, no changes to the data are made
 ## What it checks
 The dimensions are evaluatd based on the six business rules provided by Meridian Capital Markets.
 
+| ID | Rule |
+| --- | --- |
+| BR-01 | `country` must belong to `region` |
+| BR-02 | Individual clients must be at least 18 years old on `registration_date` |
+| BR-03 | `Retirement` accounts may only be held by Individual clients |
+| BR-04 | `Margin` accounts require a `risk_profile` of Moderate or Aggressive |
+| BR-05 | A Verified KYC status is only valid if `kyc_review_date` is within 1,095 days of the snapshot date |
+| BR-06 | `client_id` must be unique across the file |
+
 | Dimension | Examples of what is checked |
 | --- | --- |
 | Completeness | Unexpected blanks, clients with no activity recorded; no client record, activity recorded |
