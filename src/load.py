@@ -65,6 +65,7 @@ def load_schema(file_path: Path) -> ClientSchema:
         with open(file_path) as file:
             raw = json.load(file)
         fields = [
+            # for each column in JSON client_records_schema.json, create a SchemaField dataclass with the name, pattern, allowed values and rules
             SchemaField(
                 name=field["name"],
                 pattern=field.get("pattern"),
@@ -73,15 +74,18 @@ def load_schema(file_path: Path) -> ClientSchema:
             )
             for field in raw["fields"]
         ]
+        # using the BR-01 business rule, create a list of RegionCountries dataclass with the region and countries
         br_01 = next(rule for rule in raw["business_rules"] if rule["id"] == "BR-01")
         regions = [
             RegionCountries(region=region, countries=countries)
             for region, countries in br_01["region_countries"].items()
         ]
+        # returns the ClientSchema dataclass with the snapshot date, the fields, and the countries in each region
         return ClientSchema(as_of_date=raw["as_of_date"], fields=fields, region_countries=regions)
     except json.JSONDecodeError:
         raise ValueError(f"Cannot read {file_path}. The JSON is not valid.")
     except (KeyError, TypeError, AttributeError, StopIteration):
+        # Error if the schema file is missing as_of_date, fields, or business_rules
         raise ValueError(f"Cannot read {file_path}. It is not the client-records schema.")
 
 
